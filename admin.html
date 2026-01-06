@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة التحكم | إدارة الأكاديمية</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; background-color: #020617; color: #f8fafc; margin: 0; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // ✅ البيانات مدمجة هنا لتعمل مباشرة بدون إعدادات إضافية
+        const supabaseUrl = "https://pdgaseymtuxpbajkzfld.supabase.co";
+        const supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBkZ2FzZXltdHV4cGJhamt6ZmxkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc2NDQ3MDYsImV4cCI6MjA4MzIyMDcwNn0.C9RFmp0TxXg_wvpFA5vgOu_FCU2-X8DFqRxYOWJqAiM";
+        const supabase = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
+
+        const Icon = ({ name, className }) => {
+            const iconRef = useRef(null);
+            useEffect(() => {
+                if (iconRef.current && window.lucide) {
+                    iconRef.current.innerHTML = `<i data-lucide="${name}" class="${className || ''}"></i>`;
+                    window.lucide.createIcons({ root: iconRef.current });
+                }
+            }, [name, className]);
+            return <span ref={iconRef} className="inline-flex items-center justify-center leading-none"></span>;
+        };
+
+        function App() {
+            const [adminTab, setAdminTab] = useState('content');
+            const [content, setContent] = useState([]);
+            const [codes, setCodes] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [newContent, setNewContent] = useState({ title: '', type: 'video', url: '', thumbnail: '' });
+            const [newCode, setNewCode] = useState({ code: '', courseId: '' });
+
+            useEffect(() => {
+                fetchData();
+                const channel = supabase.channel('admin-sync').on('postgres_changes', { event: '*', schema: 'public' }, () => fetchData()).subscribe();
+                return () => supabase.removeChannel(channel);
+            }, []);
+
+            const fetchData = async () => {
+                setLoading(true);
+                const { data: contentData } = await supabase.from('content').select('*').order('created_at', { ascending: false });
+                setContent(contentData || []);
+                const { data: codesData } = await supabase.from('activation_codes').select('*, content(title)').order('created_at', { ascending: false });
+                setCodes(codesData || []);
+                setLoading(false);
+            };
+
+            const handleAddContent = async (e) => {
+                e.preventDefault();
+                const { error } = await supabase.from('content').insert([newContent]);
+                if (!error) {
+                    setNewContent({ title: '', type: 'video', url: '', thumbnail: '' });
+                } else {
+                    alert(error.message);
+                }
+            };
+
+            const handleGenerateCode = async (e) => {
+                e.preventDefault();
+                const generated = newCode.code || Math.random().toString(36).substring(2, 10).toUpperCase();
+                const { error } = await supabase.from('activation_codes').insert([{ code: generated, course_id: newCode.courseId }]);
+                if (!error) {
+                    setNewCode({ code: '', courseId: '' });
+                } else {
+                    alert(error.message);
+                }
+            };
+
+            const handleDelete = async (table, id) => {
+                if (confirm("هل أنت متأكد من الحذف النهائي؟")) await supabase.from(table).delete().eq('id', id);
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    <nav className="bg-slate-900 border-b border-white/5 p-5 shadow-2xl">
+                        <div className="max-w-7xl mx-auto flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-emerald-600 p-2.5 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-600/20">
+                                    <Icon name="layout-dashboard" className="text-white w-6 h-6" />
+                                </div>
+                                <h1 className="text-xl font-black text-white">إدارة المنصة</h1>
+                            </div>
+                            <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 bg-black/40 px-5 py-2.5 rounded-full border border-white/5 flex items-center gap-2">
+                                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                                Live Connection Active
+                            </div>
+                        </div>
+                    </nav>
+
+                    <main className="max-w-7xl mx-auto p-6 md:p-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-10">
+                        <div className="lg:col-span-4 space-y-6">
+                            <div className="bg-slate-900 p-8 rounded-[3rem] border border-white/5 shadow-2xl sticky top-28">
+                                <div className="flex bg-black/40 p-1.5 mb-8 rounded-[1.2rem] border border-white/5">
+                                    <button onClick={() => setAdminTab('content')} className={`flex-1 py-3.5 rounded-xl font-black text-xs transition-all ${adminTab === 'content' ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-600/20' : 'text-slate-500 hover:text-white'}`}>المحتوى</button>
+                                    <button onClick={() => setAdminTab('codes')} className={`flex-1 py-3.5 rounded-xl font-black text-xs transition-all ${adminTab === 'codes' ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-600/20' : 'text-slate-500 hover:text-white'}`}>الأكواد</button>
+                                </div>
+
+                                {adminTab === 'content' ? (
+                                    <form onSubmit={handleAddContent} className="space-y-6">
+                                        <div className="space-y-2 px-1">
+                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">اسم الكورس</label>
+                                            <input className="w-full bg-black border border-white/10 rounded-2xl px-5 py-4 outline-none focus:ring-4 focus:ring-emerald-500/10 text-white transition-all" placeholder="عنوان الدرس..." value={newContent.title} onChange={e => setNewContent({...newContent, title: e.target.value})} required />
+                                        </div>
+                                        <div className="space-y-2 px-1">
+                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">النوع</label>
+                                            <select className="w-full bg-black border border-white/10 rounded-2xl px-5 py-4 outline-none text-white cursor-pointer" value={newContent.type} onChange={e => setNewContent({...newContent, type: e.target.value})}>
+                                                <option value="video">🎥 فيديو تعليمي</option>
+                                                <option value="book">📚 كتاب PDF</option>
+                                            </select>
+                                        </div>
+                                        <div className="space-y-2 px-1">
+                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">الرابط المباشر</label>
+                                            <input className="w-full bg-black border border-white/10 rounded-2xl px-5 py-4 outline-none focus:ring-4 focus:ring-emerald-500/10 text-white font-mono text-xs" placeholder="https://..." value={newContent.url} onChange={e => setNewContent({...newContent, url: e.target.value})} required />
+                                        </div>
+                                        <button className="w-full bg-emerald-600 hover:bg-emerald-500 py-5 rounded-2xl font-black transition-all shadow-2xl shadow-emerald-900/40 active:scale-95 text-white">نشر الآن</button>
+                                    </form>
+                                ) : (
+                                    <form onSubmit={handleGenerateCode} className="space-y-6">
+                                        <div className="space-y-2 px-1">
+                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest text-right block">اختر الكورس</label>
+                                            <select className="w-full bg-black border border-white/10 rounded-2xl px-5 py-4 outline-none text-white cursor-pointer" value={newCode.courseId} onChange={e => setNewCode({...newCode, courseId: e.target.value})} required>
+                                                <option value="">-- القائمة --</option>
+                                                {content.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                                            </select>
+                                        </div>
+                                        <div className="space-y-2 px-1 text-right">
+                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">كود مخصص</label>
+                                            <input className="w-full bg-black border border-white/10 rounded-2xl px-5 py-4 outline-none font-mono tracking-widest text-center text-white" placeholder="يترك فارغاً للآلي" value={newCode.code} onChange={e => setNewCode({...newCode, code: e.target.value})} />
+                                        </div>
+                                        <button className="w-full bg-emerald-600 hover:bg-emerald-500 py-5 rounded-2xl font-black transition-all shadow-2xl shadow-emerald-900/40 active:scale-95 text-white">توليد الكود</button>
+                                    </form>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="lg:col-span-8 space-y-8">
+                            <h3 className="text-2xl font-black px-2 flex items-center gap-3">
+                                {adminTab === 'content' ? <Icon name="film" className="w-6 h-6 text-emerald-500"/> : <Icon name="key" className="w-6 h-6 text-emerald-500"/>}
+                                {adminTab === 'content' ? 'المحتوى المنشور' : 'أكواد التفعيل'}
+                            </h3>
+                            {loading ? (
+                                <div className="py-20 text-center opacity-50 font-black animate-pulse uppercase tracking-[0.5em]">Syncing Data...</div>
+                            ) : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {(adminTab === 'content' ? content : codes).map(item => (
+                                        <div key={item.id} className="bg-slate-900 border border-white/5 p-6 rounded-[2.5rem] flex justify-between items-center group hover:border-emerald-500/30 transition-all shadow-xl shadow-black/40">
+                                            <div className="truncate flex items-center gap-5">
+                                                <div className="bg-black/50 p-4 rounded-2xl border border-white/5 leading-none flex items-center justify-center">
+                                                    {adminTab === 'content' ? (
+                                                        item.type === 'video' ? <Icon name="video" className="text-red-400 w-5 h-5"/> : <Icon name="file-text" className="text-blue-400 w-5 h-5"/>
+                                                    ) : (
+                                                        <Icon name="ticket" className="text-emerald-400 w-5 h-5"/>
+                                                    )}
+                                                </div>
+                                                <div className="truncate text-right">
+                                                    <h5 className="font-black truncate text-slate-100 text-lg">{adminTab === 'content' ? item.title : item.code}</h5>
+                                                    <p className="text-[9px] font-black text-slate-600 uppercase tracking-widest mt-1">
+                                                        {adminTab === 'content' ? item.type : item.content?.title || 'Unknown Course'}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button onClick={() => handleDelete(adminTab === 'content' ? 'content' : 'activation_codes', item.id)} className="text-slate-700 hover:text-red-500 p-3 hover:bg-red-500/10 rounded-2xl transition-all active:scale-90">
+                                                <Icon name="trash-2" className="w-5 h-5"/>
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {(adminTab === 'content' ? content : codes).length === 0 && (
+                                        <div className="col-span-full py-20 text-center border-2 border-dashed border-white/5 rounded-[4rem] text-slate-800 font-black uppercase tracking-[0.3em]">Empty Database</div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
